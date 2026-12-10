@@ -1,0 +1,6 @@
+vivado/
+*.jou
+*.log
+*.str
+.Xil/
+*.vvp
