@@ -56,19 +56,30 @@ module player_ctrl #(
     wire [3:0] in_dir = dir[0] ? 4'b0001 : dir[1] ? 4'b0010 : dir[2] ? 4'b0100 :
                         dir[3] ? 4'b1000 : 4'b0000;
 
-    reg  [1:0] probe;
-    wire idle         = !sliding && (in_dir == 4'd0);
-    wire [3:0] cur    = sliding ? slide_dir : (in_dir != 4'd0) ? in_dir : (4'b0001 << probe);
+    localparam K_NONE = 2'd0, K_MOVE = 2'd1, K_SLIDE = 2'd2, K_PROBE = 2'd3;
+    reg [1:0] rq_kind, f_kind;
+    reg [3:0] rq_dir,  f_dir;
+    reg [1:0] rq_probe, f_probe, probe;
+    reg [5:0] f_nx, f_nx2;
+    reg [4:0] f_ny, f_ny2;
+    reg       f_blocked, f_can_jump, f_spc_next, f_spc_land, f_open;
+    wire move_busy = (rq_kind == K_MOVE) || (rq_kind == K_SLIDE) ||
+                     (f_kind  == K_MOVE) || (f_kind  == K_SLIDE);
 
-    reg [5:0] nx, nx2;
-    reg [4:0] ny, ny2;
+    wire go_slide = play && !move_busy && sliding && slide_ms == 0;
+    wire go_move  = play && !move_busy && !sliding && in_dir != 0 && stuck_ms == 0;
+    wire go_probe = !move_busy && !sliding && in_dir == 0;
+    wire [3:0] pick = go_slide ? slide_dir : go_move ? in_dir : go_probe ? (4'b0001 << probe) : 4'd0;
+    reg [5:0] nx, nx2, nx_n, nx2_n;
+    reg [4:0] ny, ny2, ny_n, ny2_n;
     always @(*) begin
-        nx = px; ny = py; nx2 = px; ny2 = py;
-        if      (cur[0]) begin ny = py - 1; ny2 = py - 2; end
-        else if (cur[1]) begin ny = py + 1; ny2 = py + 2; end
-        else if (cur[2]) begin nx = px - 1; nx2 = px - 2; end
-        else if (cur[3]) begin nx = px + 1; nx2 = px + 2; end
+        nx_n = px; ny_n = py; nx2_n = px; ny2_n = py;
+        if      (pick[0]) begin ny_n = py - 1; ny2_n = py - 2; end
+        else if (pick[1]) begin ny_n = py + 1; ny2_n = py + 2; end
+        else if (pick[2]) begin nx_n = px - 1; nx2_n = px - 2; end
+        else if (pick[3]) begin nx_n = px + 1; nx2_n = px + 2; end
     end
+    always @(posedge clk) begin nx <= nx_n; ny <= ny_n; nx2 <= nx2_n; ny2 <= ny2_n; end
 
     assign rom_row   = ny;
     assign rom_row_c = ny2;
@@ -78,24 +89,49 @@ module player_ctrl #(
     assign qx = nx; assign qy = ny; assign qx2 = nx2; assign qy2 = ny2;
     wire spc_next = inside1 ? spc_b[nx]    : 1'b0;
     wire inside2  = (nx2 >= 6'd1) && (nx2 <= 6'd38) && (ny2 >= 5'd1) && (ny2 <= 5'd28);
-    wire can_jump = (jumps != 0) && !mv_b && !mv_c && inside2 && !rom_data_c[nx2] && !(biome == VOLCANO && got_c[nx2]);
+    wire jump_dir = (jumps != 0) && inside2 && !rom_data_c[nx2] && !(biome == VOLCANO && got_c[nx2]);
+    wire can_jump = jump_dir && !mv_b && !mv_c;
     wire spc_land = spc_c[nx2];
 
     wire open_dir = inside1 ? !(rom_data[nx] | crumbled) : 1'b0;
-    wire jump_dir = (jumps != 0) && inside2 && !rom_data_c[nx2] && !(biome == VOLCANO && got_c[nx2]);
+
+    always @(posedge clk) begin
+        if (rst || load || moved) probe <= 0;
+        if (rst || load) begin
+            rq_kind <= K_NONE; rq_dir <= 4'd0; rq_probe <= 0;
+        end else if (go_slide) begin
+            rq_kind <= K_SLIDE; rq_dir <= slide_dir;
+        end else if (go_move) begin
+            rq_kind <= K_MOVE;  rq_dir <= in_dir;
+        end else if (go_probe) begin
+            rq_kind <= K_PROBE; rq_dir <= 4'b0001 << probe; rq_probe <= probe;
+            if (!(rst || load || moved)) probe <= probe + 1;
+        end else
+            rq_kind <= K_NONE;
+    end
+
+    always @(posedge clk) begin
+        if (rst || load) f_kind <= K_NONE;
+        else             f_kind <= rq_kind;
+        f_dir <= rq_dir; f_probe <= rq_probe;
+        f_nx <= nx; f_ny <= ny; f_nx2 <= nx2; f_ny2 <= ny2;
+        f_blocked <= blocked; f_can_jump <= can_jump;
+        f_spc_next <= spc_next; f_spc_land <= spc_land;
+        f_open <= open_dir | jump_dir;
+    end
+
     reg  [3:0] seen_open;
     reg  [1:0] scans_closed;
     always @(posedge clk) begin
         if (rst || load || moved) begin
-            probe <= 0; seen_open <= 0; scans_closed <= 0;
-        end else if (idle) begin
-            probe <= probe + 1;
-            if (probe == 2'd3) begin
-                if ((seen_open | {open_dir | jump_dir, 3'b000}) == 4'd0) begin
+            seen_open <= 0; scans_closed <= 0;
+        end else if (f_kind == K_PROBE) begin
+            if (f_probe == 2'd3) begin
+                if ((seen_open | {f_open, 3'b000}) == 4'd0) begin
                     if (scans_closed != 2'd3) scans_closed <= scans_closed + 1;
                 end else scans_closed <= 0;
                 seen_open <= 0;
-            end else if (open_dir | jump_dir) seen_open[probe] <= 1'b1;
+            end else if (f_open) seen_open[f_probe] <= 1'b1;
         end
     end
     assign trapped = play && (biome == VOLCANO) && (scans_closed >= 2'd2);
@@ -130,15 +166,13 @@ module player_ctrl #(
             if (tick_1k && stuck_ms != 0) stuck_ms <= stuck_ms - 1;
             if (tick_1k && slide_ms != 0) slide_ms <= slide_ms - 1;
 
-            if (play && sliding) begin
-                if (slide_ms == 0) begin
-                    if (!blocked) land(nx, ny, spc_next, slide_dir);
-                    else slide_dir <= 4'd0;
-                end
-            end else if (play && in_dir != 0 && stuck_ms == 0) begin
-                if (!blocked) land(nx, ny, spc_next, in_dir);
-                else if (can_jump) begin
-                    land(nx2, ny2, spc_land, in_dir);
+            if (play && f_kind == K_SLIDE) begin
+                if (!f_blocked) land(f_nx, f_ny, f_spc_next, f_dir);
+                else slide_dir <= 4'd0;
+            end else if (play && f_kind == K_MOVE) begin
+                if (!f_blocked) land(f_nx, f_ny, f_spc_next, f_dir);
+                else if (f_can_jump) begin
+                    land(f_nx2, f_ny2, f_spc_land, f_dir);
                     jumped <= 1; jumps <= jumps - 1;
                 end
                 else wall_hit <= 1;

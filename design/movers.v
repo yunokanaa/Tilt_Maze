@@ -19,7 +19,8 @@ module movers #(
     input  [4:0] ry,
     output mv_b,
     output mv_c,
-    output reg mv_r
+    output reg mv_r,
+    output crush
 );
 
     function [14:0] route(input [1:0] lv, input i);
@@ -62,6 +63,7 @@ module movers #(
 
     assign mv_b = (used[0] && wx[0] == qx  && wy[0] == qy)  || (used[1] && wx[1] == qx  && wy[1] == qy);
     assign mv_c = (used[0] && wx[0] == qx2 && wy[0] == qy2) || (used[1] && wx[1] == qx2 && wy[1] == qy2);
+    assign crush = (used[0] && wx[0] == px && wy[0] == py) || (used[1] && wx[1] == px && wy[1] == py);
     wire draw   = (used[0] && wx[0] == rx  && wy[0] == ry)  || (used[1] && wx[1] == rx  && wy[1] == ry);
     always @(posedge clk) mv_r <= draw;
 
@@ -76,11 +78,9 @@ module movers #(
                 move_ms <= 0;
                 for (n = 0; n < 2; n = n + 1) begin
                     rr = route(level, n);
-                    if (!(nx[n] == px && ny[n] == py)) begin
-                        pos[n] <= npos[n];
-                        if (!back[n] && pos[n] + 1 > rr[1:0]) back[n] <= 1'b1;
-                        if ( back[n] && pos[n] == 0)          back[n] <= 1'b0;
-                    end
+                    pos[n] <= npos[n];
+                    if (!back[n] && pos[n] + 1 > rr[1:0]) back[n] <= 1'b1;
+                    if ( back[n] && pos[n] == 0)          back[n] <= 1'b0;
                 end
             end else move_ms <= move_ms + 1;
         end

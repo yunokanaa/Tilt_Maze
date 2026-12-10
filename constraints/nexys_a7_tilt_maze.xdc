@@ -75,3 +75,8 @@ set_property CFGBVS VCCO [current_design]
 
 set_property -dict { PACKAGE_PIN A11 IOSTANDARD LVCMOS33 } [get_ports { AUD_PWM }]
 set_property -dict { PACKAGE_PIN D12 IOSTANDARD LVCMOS33 } [get_ports { AUD_SD }]
+
+set_multicycle_path -setup 2 -from [get_cells -hierarchical -filter {NAME =~ u_vga/hc_reg* || NAME =~ u_vga/vc_reg*}]
+set_multicycle_path -hold  1 -from [get_cells -hierarchical -filter {NAME =~ u_vga/hc_reg* || NAME =~ u_vga/vc_reg*}]
+set_multicycle_path -setup 2 -to   [get_cells -hierarchical -filter {NAME =~ u_rend/vga_*_reg*}]
+set_multicycle_path -hold  1 -to   [get_cells -hierarchical -filter {NAME =~ u_rend/vga_*_reg*}]

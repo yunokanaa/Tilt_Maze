@@ -118,7 +118,7 @@ module tb_player_ctrl;
         begin
             @(posedge clk); dir <= d;
             @(posedge clk); dir <= 0;
-            repeat (3) @(posedge clk);
+            repeat (4) @(posedge clk);
         end
     endtask
 

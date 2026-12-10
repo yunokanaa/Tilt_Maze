@@ -23,7 +23,7 @@ module tb_biome;
     always @(posedge clk) begin if (caught) ncaught = ncaught + 1; if (wall_hit) nwall = nwall + 1; end
 
     task step(input [3:0] d);
-        begin @(posedge clk); dir <= d; @(posedge clk); dir <= 0; repeat (3) @(posedge clk); end
+        begin @(posedge clk); dir <= d; @(posedge clk); dir <= 0; repeat (4) @(posedge clk); end
     endtask
     task ticks(input integer n);
         begin for (k = 0; k < n; k = k + 1) begin @(posedge clk); tick <= 1; @(posedge clk); tick <= 0; end end

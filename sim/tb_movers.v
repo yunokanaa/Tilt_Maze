@@ -4,10 +4,10 @@ module tb_movers;
     reg clk = 0, rst = 1, load = 0, play = 1, tick = 0;
     reg [1:0] level = 0;
     reg [5:0] px = 1, qx = 0, qx2 = 0, rx = 0; reg [4:0] py = 1, qy = 0, qy2 = 0, ry = 0;
-    wire mv_b, mv_c, mv_r;
+    wire mv_b, mv_c, mv_r, crush;
     movers #(.MOVE_MS(3)) dut(.clk(clk), .rst(rst), .load(load), .play(play), .tick_1k(tick), .level(level),
         .px(px), .py(py), .qx(qx), .qy(qy), .qx2(qx2), .qy2(qy2), .rx(rx), .ry(ry),
-        .mv_b(mv_b), .mv_c(mv_c), .mv_r(mv_r));
+        .mv_b(mv_b), .mv_c(mv_c), .mv_r(mv_r), .crush(crush));
     always #5 clk = ~clk;
     integer errors = 0, k;
     task ticks(input integer n);
@@ -37,9 +37,10 @@ module tb_movers;
         @(posedge clk); check(!mv_b && mv_c, "mv_c: wall on the jump landing");
 
         @(posedge clk); px <= 32; py <= 25;
-        ticks(3*3); look(33, 25); check(mv_r, "wall waits while the ball is there");
+        @(posedge clk); check(!crush, "wall next to the ball: no crush yet");
+        ticks(3); look(32, 25); check(mv_r && crush, "wall slides onto the ball: crush");
+        ticks(3); look(33, 25); check(mv_r && !crush, "wall moves on: crush ends");
         @(posedge clk); px <= 1; py <= 1;
-        ticks(3); look(32, 25); check(mv_r, "ball left: wall moves on");
 
         @(posedge clk); load <= 1; @(posedge clk); load <= 0; @(posedge clk);
         look(32, 25); check(mv_r, "load puts it back at the start");

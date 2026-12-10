@@ -51,7 +51,7 @@ module top(
     wire caught, burned, lava_hot, busy;
     wire mon_r, mon_hit, mon_safe, dead; wire [1:0] hearts;
     wire [39:0] got_b, got_c;
-    wire [5:0] qx, qx2; wire [4:0] qy, qy2; wire mv_b, mv_c, mv_r;
+    wire [5:0] qx, qx2; wire [4:0] qy, qy2; wire mv_b, mv_c, mv_r, mv_crush;
     wire [1:0]  jumps; wire jumped;
     wire [2:0]  item_type;
     wire got_clock, got_gem, got_jump, got_any, lantern_on, boots_on;
@@ -105,11 +105,11 @@ module top(
 
     movers u_mov(.clk(clk), .rst(rst), .load(load), .play(state == 2'd1), .tick_1k(tick_1k),
                  .level(level), .px(px), .py(py), .qx(qx), .qy(qy), .qx2(qx2), .qy2(qy2),
-                 .rx(x[9:4]), .ry(y[8:4]), .mv_b(mv_b), .mv_c(mv_c), .mv_r(mv_r));
+                 .rx(x[9:4]), .ry(y[8:4]), .mv_b(mv_b), .mv_c(mv_c), .mv_r(mv_r), .crush(mv_crush));
 
     monsters u_mon(.clk(clk), .rst(rst), .load(load), .play(state == 2'd1), .tick_1k(tick_1k),
                    .level(level), .px(px), .py(py), .rx(x[9:4]), .ry(y[8:4]),
-                   .hazard(burned),
+                   .hazard(burned | mv_crush),
                    .mon_r(mon_r), .hit(mon_hit), .hearts(hearts), .safe(mon_safe), .dead(dead));
 
     items u_items(.clk(clk), .rst(rst), .load(load), .tick_1k(tick_1k), .level(level),
